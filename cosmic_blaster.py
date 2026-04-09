@@ -8,7 +8,7 @@ root.title("Cosmic Blaster")
 
 canvas = tk.Canvas(root, width=WIDTH, height=HEIGHT, bg="black")
 canvas.pack()
-canvas.focus_set()  # ensure key events are received
+canvas.focus_set()
 
 # ------------------ Player Setup ------------------
 player_size = 40
@@ -22,20 +22,12 @@ move_right_flag = False
 bullets = []
 bullet_speed = 12
 bullet_cooldown = 0
-bullet_power = 1  # default bullet damage
+bullet_power = 1
 
 # ------------------ Asteroids Setup ------------------
 asteroids = []
 asteroid_speed_range = (3, 8)
 spawn_rate = 40
-
-# ------------------ UFO Enemy Setup ------------------
-ufos = []
-ufo_spawn_rate = 300  # frames
-ufo_speed = 3
-
-# ------------------ Power-ups ------------------
-powerups = []
 
 # ------------------ Stars Setup ------------------
 stars = []
@@ -48,22 +40,27 @@ for _ in range(70):
 # ------------------ Score & Level ------------------
 score = 0
 level = 1
+game_over = False
+frame_count = 0
+
 score_text = canvas.create_text(10, 10, anchor="nw", fill="white",
                                 font=("Arial", 20),
                                 text=f"Score: {score}  Level: {level}")
 
-game_over = False
-frame_count = 0
+# Track Game Over text objects
+game_over_texts = []
 
 # ------------------ Player Controls ------------------
 def key_press(event):
-    global move_left_flag, move_right_flag
+    global move_left_flag, move_right_flag, game_over
     if event.keysym == "Left":
         move_left_flag = True
     elif event.keysym == "Right":
         move_right_flag = True
-    elif event.keysym == "space":
+    elif event.keysym == "space" and not game_over:
         shoot()
+    elif event.keysym.lower() == "r" and game_over:
+        restart_game()
 
 def key_release(event):
     global move_left_flag, move_right_flag
@@ -83,9 +80,38 @@ def shoot():
         bullets.append(bullet)
         bullet_cooldown = 10
 
+# ------------------ Restart Game ------------------
+def restart_game():
+    global score, level, game_over, frame_count, spawn_rate, bullets, asteroids, game_over_texts
+    score = 0
+    level = 1
+    frame_count = 0
+    spawn_rate = 40
+    game_over = False
+
+    # Delete bullets and asteroids
+    for b in bullets:
+        canvas.delete(b)
+    bullets.clear()
+    for a in asteroids:
+        canvas.delete(a['id'])
+    asteroids.clear()
+
+    # Delete Game Over texts
+    for t in game_over_texts:
+        canvas.delete(t)
+    game_over_texts.clear()
+
+    # Reset player position
+    canvas.coords(player, WIDTH//2 - player_size//2, HEIGHT-60,
+                  WIDTH//2 + player_size//2, HEIGHT-20)
+    
+    canvas.itemconfig(score_text, text=f"Score: {score}  Level: {level}")
+    game_loop()
+
 # ------------------ Game Loop ------------------
 def game_loop():
-    global frame_count, score, level, bullet_cooldown, game_over, spawn_rate
+    global frame_count, score, level, bullet_cooldown, game_over, spawn_rate, game_over_texts
 
     if game_over:
         return
@@ -115,7 +141,8 @@ def game_loop():
         size = random.randint(20, 60)
         x = random.randint(0, WIDTH - size)
         asteroid_id = canvas.create_oval(x, 0, x+size, size, fill="red")
-        asteroids.append({'id': asteroid_id, 'speed': random.randint(*asteroid_speed_range)})
+        speed = random.randint(*asteroid_speed_range) + (level-1)
+        asteroids.append({'id': asteroid_id, 'speed': speed})
 
     # Move Asteroids
     for asteroid_dict in asteroids[:]:
@@ -125,7 +152,9 @@ def game_loop():
 
         # Collision with player
         if not (ax2 < px1 or ax1 > px2 or ay2 < py1 or ay1 > py2):
-            canvas.create_text(WIDTH//2, HEIGHT//2, text="GAME OVER", fill="yellow", font=("Arial", 40))
+            t1 = canvas.create_text(WIDTH//2, HEIGHT//2, text="GAME OVER", fill="yellow", font=("Arial", 40))
+            t2 = canvas.create_text(WIDTH//2, HEIGHT//2+50, text="Press 'R' to Restart", fill="white", font=("Arial", 20))
+            game_over_texts = [t1, t2]
             game_over = True
             return
 
@@ -134,8 +163,10 @@ def game_loop():
             canvas.delete(asteroid_dict['id'])
             asteroids.remove(asteroid_dict)
             score += 1
-            if score % 10 == 0:
-                level += 1
+            # Level up every 100 points
+            new_level = score // 100 + 1
+            if new_level != level:
+                level = new_level
                 if spawn_rate > 10:
                     spawn_rate -= 2
             canvas.itemconfig(score_text, text=f"Score: {score}  Level: {level}")
@@ -151,17 +182,23 @@ def game_loop():
                 bullets.remove(bullet)
                 asteroids.remove(asteroid_dict)
                 score += 5 * bullet_power
+                # Level up every 100 points
+                new_level = score // 100 + 1
+                if new_level != level:
+                    level = new_level
+                    if spawn_rate > 10:
+                        spawn_rate -= 2
                 canvas.itemconfig(score_text, text=f"Score: {score}  Level: {level}")
                 break
 
-    # Move Stars (fixed respawn)
+    # Move Stars
     for star in stars:
         canvas.move(star, 0, 2)
         x1, y1, x2, y2 = canvas.coords(star)
         if y1 > HEIGHT:
             x = random.randint(0, WIDTH)
             canvas.coords(star, x, 0, x+2, 2)
-            canvas.itemconfig(star, fill=random.choice(["white","yellow","lightblue"]))  # twinkle
+            canvas.itemconfig(star, fill=random.choice(["white","yellow","lightblue"]))
 
     root.after(30, game_loop)
 
